@@ -1,0 +1,50 @@
+name: Verify PR 24911 (Fork CI)
+
+on:
+  push:
+    branches:
+      - ci/pr-24911-verify
+
+permissions:
+  contents: read
+
+jobs:
+  verify-ai:
+    name: Build, Type-Check, Lint & Test (packages/ai)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm and Node.js
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
+        with:
+          runtime: node@24
+          install: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build ai and workspace dependencies
+        run: pnpm turbo run build --filter=ai...
+
+      - name: Type-check ai
+        run: pnpm turbo run type-check --filter=ai
+
+      - name: Lint & format touched files (ultracite)
+        run: |
+          pnpm exec ultracite check \
+            packages/ai/src/generate-text/generate-text.ts \
+            packages/ai/src/generate-text/stream-text.ts \
+            packages/ai/src/generate-text/validate-tool-approvals.ts \
+            packages/ai/src/generate-text/tool-approval-follow-up.test.ts
+
+      - name: Type-aware lint (packages/ai)
+        run: pnpm turbo run lint:types --filter=ai
+
+      - name: Bundle size check
+        run: pnpm --filter ai check-bundle-size
+
+      - name: Test packages/ai (Node + Edge)
+        run: pnpm --filter ai test
